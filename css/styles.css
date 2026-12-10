@@ -321,6 +321,13 @@
     .editor-sync-status.synced { background: #dcfce7; color: #166534; }
     .editor-sync-status.error { background: #fee2e2; color: #991b1b; }
     .editor-sync-status.offline { background: #e5e7eb; color: #4b5563; }
+    .editor-sync-status .sync-short { display: none; }
+    button.editor-sync-status {
+      border: 0;
+      cursor: pointer;
+      flex: 0 0 auto;
+      font-family: inherit;
+    }
     .nav-btn {
       padding: 6px 10px;
       border-radius: 6px;
@@ -2595,6 +2602,12 @@
       }
       .nav-bar .save-status {
         max-width: 64px;
+      }
+      .nav-bar .editor-sync-status .sync-long {
+        display: none;
+      }
+      .nav-bar .editor-sync-status .sync-short {
+        display: inline;
       }
     }
 

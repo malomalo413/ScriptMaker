@@ -20,9 +20,15 @@
     function setEditorSyncStatus(text, type = '', detail = '') {
       const status = document.getElementById('editorSyncStatus');
       if (!status) return;
-      status.textContent = text;
-      status.className = 'editor-sync-status' + (type ? ' ' + type : '');
-      status.title = detail || text;
+      // 幅の狭い画面では短い表示（☁✓ など）に切り替える
+      const short = { synced: '☁✓', syncing: '☁…', error: '☁!', offline: '☁' }[type] || '☁';
+      status.innerHTML = '<span class="sync-long"></span><span class="sync-short"></span>';
+      status.firstChild.textContent = text;
+      status.lastChild.textContent = short;
+      // 同期を設定していない端末では表示しない（設定済みなら状態を常に見せ、失敗に気づけるようにする）
+      const linked = !!editorBackupMeta().syncSpaceId;
+      status.className = 'editor-sync-status' + (type ? ' ' + type : '') + (linked ? '' : ' hidden');
+      status.title = (detail || text) + '（タップで同期の設定を開く）';
       updateEditorBackupButtonUi();
     }
 
@@ -888,7 +894,7 @@
       const info = document.getElementById('editorBackupInfo');
       const status = document.getElementById('editorBackupConnectionStatus');
       const input = document.getElementById('editorBackupCodeInput');
-      if (info) info.textContent = meta.syncSpaceId ? 'バックアップコード設定済み。別端末でも同じデータを同期できます。' : 'バックアップコードを発行すると、別端末へ台本データを引き継げます。';
+      if (info) info.textContent = meta.syncSpaceId ? '自動同期は設定済みです。同じコードを入力した端末どうしで、書いた内容が自動で反映されます。' : 'バックアップコードを発行して別の端末で入力すると、どちらで書いても自動で反映されます。';
       if (status) status.textContent = meta.syncSpaceId ? '最終同期: ' + (meta.lastSyncAt ? formatSyncTime(meta.lastSyncAt) : '未同期') : '未設定';
       setEditorBackupCodeOutput(localStorage.getItem('scriptmaker_editor_backup_code_plain_v1') || '');
       if (input && focusImport) input.value = '';

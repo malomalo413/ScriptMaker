@@ -14,13 +14,13 @@
   <link rel="apple-touch-icon" href="../assets/icons/icon-192.png">
   <link rel="icon" type="image/png" sizes="192x192" href="../assets/icons/icon-192.png">
   <link rel="icon" type="image/png" sizes="512x512" href="../assets/icons/icon-512.png">
-  <link rel="stylesheet" href="../css/styles.css?v=67">
+  <link rel="stylesheet" href="../css/styles.css?v=68">
   <script src="../js/vendor/Sortable.min.js?v=1.15.0" defer></script>
   <script src="../js/firebase-config.js?v=30" defer></script>
-  <script src="../js/firebase-share.js?v=40" defer></script>
+  <script src="../js/firebase-share.js?v=41" defer></script>
   <script src="../js/share-crypto.js?v=1" defer></script>
   <script src="../js/app/01-core-auth.js?v=82" defer></script>
-  <script src="../js/app/02-backup-sync.js?v=84" defer></script>
+  <script src="../js/app/02-backup-sync.js?v=85" defer></script>
   <script src="../js/app/03-data-import.js?v=82" defer></script>
   <script src="../js/app/04-storage-projects.js?v=84" defer></script>
   <script src="../js/app/05-wallpaper.js?v=78" defer></script>
@@ -76,6 +76,7 @@
       <button class="back-btn" onclick="goBack()">←</button>
       <div class="project-title" id="projectTitle">プロジェクト名</div>
       <div class="save-status save-status-saved" id="saveStatus" aria-live="polite">保存済み ✓</div>
+      <button class="editor-sync-status offline hidden" id="editorSyncStatus" type="button" onclick="openEditorBackupMenu()" aria-live="polite">未設定</button>
       <div class="nav-actions">
         <button class="nav-btn nav-icon-btn" id="undoBtn" onclick="undoProjectAction()" title="元に戻す" aria-label="元に戻す">&#8630;</button>
         <button class="nav-btn nav-icon-btn" id="redoBtn" onclick="redoProjectAction()" title="やり直す" aria-label="やり直す">&#8631;</button>
@@ -87,7 +88,8 @@
           <div class="nav-menu hidden" id="navMenu" role="menu">
             <button type="button" role="menuitem" class="nav-narrow-only" onclick="runNavMenuAction(openShareModal)">共有</button>
             <button type="button" role="menuitem" class="nav-narrow-only" onclick="runNavMenuAction(openWallpaperModal)">壁紙</button>
-            <button type="button" role="menuitem" onclick="runNavMenuAction(openCloudSyncModal)">同期・バックアップ</button>
+            <button type="button" role="menuitem" onclick="runNavMenuAction(openEditorBackupMenu)">端末間の自動同期</button>
+            <button type="button" role="menuitem" onclick="runNavMenuAction(openCloudSyncModal)">プロジェクトIDで手動同期</button>
             <button type="button" role="menuitem" onclick="runNavMenuAction(saveDataAlert)">今すぐ保存</button>
             <button type="button" role="menuitem" onclick="runNavMenuAction(openDisplaySettingsModal)">表示設定（文字サイズ）</button>
             <button type="button" role="menuitem" class="nav-menu-danger" onclick="runNavMenuAction(logoutEditorAuth)">ログアウト</button>
@@ -398,8 +400,8 @@
 
   <div id="editorBackupModal" class="custom-modal hidden">
     <div class="modal-content cloud-sync-modal backup-sync-modal">
-      <h4>バックアップ・端末引き継ぎ</h4>
-      <p class="share-help" id="editorBackupInfo">バックアップコードを発行すると、別端末へ台本データを引き継げます。</p>
+      <h4>端末間の自動同期</h4>
+      <p class="share-help" id="editorBackupInfo">バックアップコードを発行して別の端末で入力すると、どちらで書いても自動で反映されます。</p>
       <p class="share-help backup-warning">このコードを知っている人は、台本データを読み込めます。他人に公開しないでください。</p>
       <textarea id="editorBackupCodeText" class="share-url-textarea share-url-output hidden" readonly placeholder="バックアップコード"></textarea>
       <div class="modal-row">

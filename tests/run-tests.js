@@ -20,6 +20,24 @@ function sampleProject(count) {
   };
 }
 
+// ---- クラウド保存の分割 ----
+test('日本語の多いデータでも1つの塊がFirestoreの上限（1MiB）を超えない', () => {
+  const text = 'あ'.repeat(500000) + '😀'.repeat(50000) + 'abc'.repeat(1000);
+  const payload = { title: '台本', text };
+  const chunks = ScriptMakerFirebaseShare.chunksForPayload(payload);
+  assert(chunks.length > 1, '分割されていない');
+  chunks.forEach((chunk, i) => {
+    const bytes = new TextEncoder().encode(chunk).length;
+    assert(bytes <= 600000, (i + 1) + '個目が大きすぎる: ' + bytes);
+    assert(!/^[\uDC00-\uDFFF]/.test(chunk), '絵文字の途中で区切られている');
+  });
+  assertEqual(JSON.parse(chunks.join('')), payload);
+});
+
+test('小さいデータは1つにまとまる', () => {
+  assertEqual(ScriptMakerFirebaseShare.chunksForPayload({ a: 'セリフ' }).length, 1);
+});
+
 // ---- 共有の暗号化 ----
 test('暗号化した共有データは正しいパスワードで元に戻せる', async () => {
   const data = { title: '台本', project: sampleProject(3) };

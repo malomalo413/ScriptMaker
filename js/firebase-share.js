@@ -6,7 +6,12 @@
   const FIREBASE_EDITOR_SYNC_SPACE_COLLECTION = "editorSyncSpaces";
   const FIREBASE_EDITOR_RECOVERY_COLLECTION = "editorRecoveryCodes";
   const FIREBASE_EDITOR_SYNC_STATE_ID = "main";
-  const FIREBASE_CHUNK_SIZE = 650000;
+  // Firestoreの1ドキュメントの上限は「文字数」ではなく1MiB（バイト数）。
+  // 日本語は1文字3バイトなので、文字数で区切ると上限を超えて保存できなくなる。
+  // そのためバイト数で区切る（ルールの data.size() <= 700000 も満たす）。
+  const FIREBASE_CHUNK_MAX_BYTES = 600000;
+  // 1回の一括書き込み（バッチ）は全体で約10MiBまで。超えそうなときは1件ずつ書く。
+  const FIREBASE_BATCH_MAX_CHUNKS = 12;
 
   let modulesPromise = null;
   const appCache = new Map();
@@ -142,12 +147,30 @@
     return /permission|insufficient/i.test(String(error?.code || "") + " " + String(error?.message || ""));
   }
 
-  function chunksForPayload(payload) {
+  function utf8Bytes(code) {
+    if (code < 0x80) return 1;
+    if (code < 0x800) return 2;
+    if (code >= 0xD800 && code <= 0xDBFF) return 4; // サロゲートペアの前半（後半と合わせて4バイト）
+    if (code >= 0xDC00 && code <= 0xDFFF) return 0; // サロゲートペアの後半（前半で数え済み）
+    return 3;
+  }
+
+  function chunksForPayload(payload, maxBytes = FIREBASE_CHUNK_MAX_BYTES) {
     const json = JSON.stringify(payload);
     const chunks = [];
-    for (let i = 0; i < json.length; i += FIREBASE_CHUNK_SIZE) {
-      chunks.push(json.slice(i, i + FIREBASE_CHUNK_SIZE));
+    let start = 0;
+    let bytes = 0;
+    for (let i = 0; i < json.length; i++) {
+      const size = utf8Bytes(json.charCodeAt(i));
+      // 区切るのはサロゲートペアの後半(size 0)の前にはならない（size 0 では上限を超えないため）
+      if (bytes + size > maxBytes && i > start) {
+        chunks.push(json.slice(start, i));
+        start = i;
+        bytes = 0;
+      }
+      bytes += size;
     }
+    chunks.push(json.slice(start));
     return chunks;
   }
 
@@ -168,11 +191,11 @@
       updatedAt: payload.updatedAt || serverTimestamp(),
       ...(extraMeta || {})
     };
-    if (chunks.length === 1 && chunks[0].length <= FIREBASE_CHUNK_SIZE) {
+    if (chunks.length === 1) {
       meta.data = chunks[0];
     }
 
-    if (chunks.length <= 450) {
+    if (chunks.length <= FIREBASE_BATCH_MAX_CHUNKS) {
       const batch = writeBatch(db);
       batch.set(rootRef, meta);
       chunks.forEach((data, index) => {
@@ -191,14 +214,23 @@
     return documentId;
   }
 
-  async function loadChunkedPayload(collectionName, documentId, config) {
+  async function loadChunkedRoot(collectionName, documentId, config) {
     if (!documentId) return null;
     const db = await dbForConfig(config || configuredConfig(""));
-    const { doc, collection, getDoc, getDocs, query, orderBy } = (await modules()).firestore;
+    const { doc, getDoc } = (await modules()).firestore;
     const rootRef = doc(db, collectionName, documentId);
     const rootSnap = await getDoc(rootRef);
     if (!rootSnap.exists()) return null;
-    const root = rootSnap.data();
+    return { rootRef, root: rootSnap.data() };
+  }
+
+  async function loadChunkedPayload(collectionName, documentId, config) {
+    const found = await loadChunkedRoot(collectionName, documentId, config);
+    return found ? payloadFromChunkedRoot(found) : null;
+  }
+
+  async function payloadFromChunkedRoot({ rootRef, root }) {
+    const { collection, getDocs, query, orderBy } = (await modules()).firestore;
     if (root.payload) return root.payload;
     if (root.data && typeof root.data === "string") return JSON.parse(root.data);
     const chunkQuery = query(collection(rootRef, "chunks"), orderBy("index", "asc"));
@@ -257,14 +289,28 @@
     }
   }
 
+  function rootUpdatedTime(root) {
+    const value = root?.updatedAt;
+    if (value && typeof value.toDate === "function") return value.toDate().getTime();
+    if (value && Number.isFinite(value.seconds)) return value.seconds * 1000;
+    const parsed = Date.parse(value || "");
+    return Number.isFinite(parsed) ? parsed : 0;
+  }
+
+  // 保存は states/main が失敗したとき editorProjects へ逃がすため、読み込みは両方を見て新しい方を使う。
+  // 以前は states/main があると常にそちらを使ったので、逃がした保存（新しい内容）が他の端末に届かなかった。
   async function loadEditorBackupState(syncSpaceId, config) {
-    try {
-      const payload = await loadChunkedPayload(editorSyncStateCollection(syncSpaceId), FIREBASE_EDITOR_SYNC_STATE_ID, config);
-      if (payload) return payload;
-    } catch (error) {
-      console.warn("editorSyncSpaces backup load failed; falling back to editorProjects.", error);
-    }
-    return loadChunkedPayload(FIREBASE_EDITOR_PROJECT_COLLECTION, syncSpaceId, config);
+    const [primary, fallback] = await Promise.all([
+      loadChunkedRoot(editorSyncStateCollection(syncSpaceId), FIREBASE_EDITOR_SYNC_STATE_ID, config).catch(error => {
+        console.warn("editorSyncSpaces backup load failed; using editorProjects.", error);
+        return null;
+      }),
+      loadChunkedRoot(FIREBASE_EDITOR_PROJECT_COLLECTION, syncSpaceId, config).catch(() => null)
+    ]);
+    const chosen = primary && fallback
+      ? (rootUpdatedTime(fallback.root) > rootUpdatedTime(primary.root) ? fallback : primary)
+      : (primary || fallback);
+    return chosen ? payloadFromChunkedRoot(chosen) : null;
   }
 
   // 壁紙画像は端末ごとの IndexedDB にあるので、同期スペースの states/wallpaper_<画像ID> に別保存して他の端末へ届ける
@@ -394,6 +440,7 @@
     saveEditorDevice,
     listEditorDevices,
     listenEditorBackupStateMeta,
+    chunksForPayload,
     isConfigured
   };
 })();
