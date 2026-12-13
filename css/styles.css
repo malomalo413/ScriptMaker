@@ -2718,3 +2718,28 @@
 
     /* 共有データが古いときの注意表示 */
     .share-status.is-warning { color: #b45309; font-weight: bold; }
+
+    /* 「戻る」ジェスチャーの案内 */
+    .back-gesture-toast {
+      position: fixed;
+      left: 50%;
+      bottom: calc(24px + env(safe-area-inset-bottom, 0px));
+      transform: translate(-50%, 12px);
+      max-width: calc(100vw - 32px);
+      padding: 10px 16px;
+      border-radius: 999px;
+      background: rgba(17, 24, 39, 0.88);
+      color: #fff;
+      font-size: 13px;
+      font-weight: 700;
+      line-height: 1.4;
+      text-align: center;
+      pointer-events: none;
+      opacity: 0;
+      transition: opacity 0.18s ease, transform 0.18s ease;
+      z-index: 10000;
+    }
+    .back-gesture-toast.visible {
+      opacity: 1;
+      transform: translate(-50%, 0);
+    }

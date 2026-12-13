@@ -1,8 +1,8 @@
-const CACHE_NAME = 'script-assistant-pwa-v85';
+const CACHE_NAME = 'script-assistant-pwa-v86';
 const APP_SHELL = [
   './',
   './index.html',
-  './css/styles.css?v=68',
+  './css/styles.css?v=69',
   './js/firebase-config.js?v=30',
   './js/vendor/Sortable.min.js?v=1.15.0',
   './js/firebase-share.js?v=41',
@@ -16,6 +16,7 @@ const APP_SHELL = [
   './js/app/07-timeline-editing.js?v=77',
   './js/app/08-share-cloud.js?v=82',
   './js/app/09-ui-startup.js?v=82',
+  './js/app/10-back-guard.js?v=1',
   './manifest.json',
   './assets/icons/icon-192.png',
   './assets/icons/icon-512.png',
